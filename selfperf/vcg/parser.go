@@ -3,7 +3,6 @@ package vcg
 import (
 	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -16,23 +15,15 @@ type Graph struct {
 
 // Node is a single VCG node.
 type Node struct {
-	ID    string            `json:"id,omitempty"`
-	Title string            `json:"title,omitempty"`
-	Label string            `json:"label,omitempty"`
-	Shape string            `json:"shape,omitempty"`
-	Color string            `json:"color,omitempty"`
-	Attrs map[string]string `json:"attrs,omitempty"`
+	Title string `json:"title,omitempty"`
+	Label string `json:"label,omitempty"`
 }
 
 // Edge is a single VCG edge.
 type Edge struct {
-	Source     string            `json:"source,omitempty"`
-	Target     string            `json:"target,omitempty"`
-	Label      string            `json:"label,omitempty"`
-	Color      string            `json:"color,omitempty"`
-	Attrs      map[string]string `json:"attrs,omitempty"`
-	Sourcename string            `json:"sourcename,omitempty"`
-	Targetname string            `json:"targetname,omitempty"`
+	Label      string `json:"label,omitempty"`
+	Sourcename string `json:"sourcename,omitempty"`
+	Targetname string `json:"targetname,omitempty"`
 }
 
 // ParseString parses a VCG-formatted string and converts it into a JSON-friendly Graph.
@@ -149,156 +140,84 @@ func splitTopLevelEntries(body string) []string {
 	return parts
 }
 
-func parseNode(input string) (Node, error) {
-	trimmed := strings.TrimSpace(input)
-	if trimmed == "" {
-		return Node{}, fmt.Errorf("empty node declaration")
+func loadAttrsFromBraces(input string) (attrs map[string]string, err error) {
+	input = strings.TrimSpace(input)
+	attrs = make(map[string]string)
+	if input == "" {
+		return attrs, fmt.Errorf("empty edge/node declaration")
 	}
-
-	attrs := map[string]string{}
-	containsBody := strings.Contains(trimmed, "{") && strings.Contains(trimmed, "}")
+	containsBody := strings.Contains(input, "{") && strings.Contains(input, "}")
 	if !containsBody {
-		return Node{}, fmt.Errorf("node without attributes: %q", trimmed)
+		return attrs, fmt.Errorf("node without attributes: %q", input)
 	}
-	inner := trimmed[strings.Index(trimmed, "{")+1 : strings.LastIndex(trimmed, "}")]
-	for _, pair := range splitPairs(inner) {
-		key, val, ok := splitKeyValue(pair)
-		if !ok {
-			continue
-		}
+	inner := input[strings.Index(input, "{")+1 : strings.LastIndex(input, "}")]
+	keyval, err := splitPairs(inner)
+	for key, val := range keyval {
 		attrs[key] = val
 	}
+	return attrs, err
+}
 
-	n := Node{Attrs: attrs}
+func parseNode(input string) (Node, error) {
+	attrs, err := loadAttrsFromBraces(input)
+	n := Node{}
 	if v, ok := attrs["title"]; ok {
 		n.Title = v
 	}
 	if v, ok := attrs["label"]; ok {
 		n.Label = v
 	}
-	if v, ok := attrs["shape"]; ok {
-		n.Shape = v
-	}
-	if v, ok := attrs["color"]; ok {
-		n.Color = v
-	}
-	if n.Title != "" {
-		n.ID = n.Title
-	}
-	return n, nil
+	return n, err
 }
 
 func parseEdge(input string) (Edge, error) {
-	trimmed := strings.TrimSpace(input)
-	if trimmed == "" {
-		return Edge{}, fmt.Errorf("empty edge declaration")
-	}
-	containsBody := strings.Contains(trimmed, "{") && strings.Contains(trimmed, "}")
-	if !containsBody {
-		return Edge{}, fmt.Errorf("edge without attributes: %q", trimmed)
-	}
-	inner := trimmed[strings.Index(trimmed, "{")+1 : strings.LastIndex(trimmed, "}")]
-	attrs := map[string]string{}
-	for _, pair := range splitPairs(inner) {
-		key, val, ok := splitKeyValue(pair)
-		if !ok {
-			continue
-		}
-		attrs[key] = val
-	}
-
-	e := Edge{Attrs: attrs}
+	attrs, err := loadAttrsFromBraces(input)
+	e := Edge{}
 	if v, ok := attrs["sourcename"]; ok {
-		e.Source = v
+		e.Sourcename = v
 	}
 	if v, ok := attrs["targetname"]; ok {
-		e.Target = v
-	}
-	if v, ok := attrs["source"]; ok {
-		e.Source = v
-	}
-	if v, ok := attrs["target"]; ok {
-		e.Target = v
+		e.Targetname = v
 	}
 	if v, ok := attrs["label"]; ok {
 		e.Label = v
 	}
-	if v, ok := attrs["color"]; ok {
-		e.Color = v
-	}
-	if e.Source == "" && attrs["sourcename"] != "" {
-		e.Source = attrs["sourcename"]
-	}
-	if e.Target == "" && attrs["targetname"] != "" {
-		e.Target = attrs["targetname"]
-	}
-	return e, nil
+	return e, err
 }
 
-func splitPairs(text string) []string {
-	pairs := make([]string, 0)
-	for i := 0; i < len(text); {
-		for i < len(text) && isWhitespace(text[i]) {
-			i++
+func splitPairs(text string) (map[string]string, error) {
+	pairs := make(map[string]string)
+	for len(text) > 0 {
+		key, rest, found := strings.Cut(text, ":")
+		if !found {
+			return pairs, fmt.Errorf("error in reading attributes")
 		}
-		if i >= len(text) {
-			break
-		}
-		keyStart := i
-		for i < len(text) && text[i] != ':' && !isWhitespace(text[i]) {
-			i++
-		}
-		if i >= len(text) || text[i] != ':' {
-			break
-		}
-		key := strings.TrimSpace(text[keyStart:i])
-		i++
-		for i < len(text) && isWhitespace(text[i]) {
-			i++
-		}
-		if i >= len(text) {
-			pairs = append(pairs, key+":")
-			break
-		}
-		valueStart := i
-		if text[i] == '"' || text[i] == '\'' {
-			quote := text[i]
-			i++
-			for i < len(text) {
-				if text[i] == '\\' && i+1 < len(text) {
+		key = strings.Trim(strings.TrimSpace(key), ":")
+		text = strings.TrimSpace(rest)
+		valEndIndex := 0
+		if text[0] == '"' || text[0] == '\'' {
+			quote := text[0]
+			for i := 1; i < len(text); i++ {
+				if text[i] == '\\' && i+2 < len(text) {
 					i += 2
-					continue
-				}
-				if text[i] == quote {
+				} else if text[i] == quote {
 					i++
+					valEndIndex = i
 					break
 				}
-				i++
 			}
 		} else {
-			for i < len(text) && !isWhitespace(text[i]) {
-				i++
+			for ; valEndIndex < len(text) && !isWhitespace(text[valEndIndex]); valEndIndex++ {
 			}
 		}
-		pairs = append(pairs, key+":"+strings.TrimSpace(text[valueStart:i]))
+		pairs[key] = strings.Trim(text[:valEndIndex], "'\"")
+		text = text[valEndIndex:]
 	}
-	return pairs
+	return pairs, nil
 }
 
 func isWhitespace(b byte) bool {
 	return b == ' ' || b == '\t' || b == '\n' || b == '\r'
-}
-
-func splitKeyValue(pair string) (string, string, bool) {
-	trimmed := strings.TrimSpace(pair)
-	if trimmed == "" {
-		return "", "", false
-	}
-	key, val, ok := strings.Cut(trimmed, ":")
-	if !ok {
-		return "", "", false
-	}
-	return strings.TrimSpace(key), parseStringValue(val), true
 }
 
 func parseStringValue(raw string) string {
@@ -322,9 +241,4 @@ func parseStringValue(raw string) string {
 		return trimmed
 	}
 	return strings.TrimSpace(trimmed)
-}
-
-func parseNumberValue(raw string) (int64, error) {
-	trimmed := strings.TrimSpace(raw)
-	return strconv.ParseInt(trimmed, 10, 64)
 }
