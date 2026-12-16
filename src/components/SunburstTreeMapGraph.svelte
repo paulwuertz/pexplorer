@@ -15,8 +15,8 @@
 	let chartStyle = $state('treemap');
 	let sunburst_chart_rom = $state(null);
 	let sunburst_chart_ram = $state(null);
-	let romChart = $state(null);
-	let ramChart = $state(null);
+	let romChart = null;
+	let ramChart = null;
 
 	// TODO rm hack - think about how to distinguish better memory regions for all controller types...
 	let rom_syms = $derived(
@@ -99,10 +99,19 @@
 		}
 	};
 
-	$effect(() => {
+	onMount(() => {
 		romChart = echarts.init(sunburst_chart_rom);
 		ramChart = echarts.init(sunburst_chart_ram);
-		console.log('onmounty2');
+		updateCharts();
+		return () => {
+			romChart?.dispose();
+			ramChart?.dispose();
+			romChart = null;
+			ramChart = null;
+		};
+	});
+
+	$effect(() => {
 		updateCharts();
 	});
 </script>

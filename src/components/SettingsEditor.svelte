@@ -142,7 +142,7 @@
 		});
 		generate_and_store_new_setting();
 		link_caller_and_callee(selected_call_from, selected_call_to);
-		selected_call_to = null; //  easier allows adding new call
+		selected_call_to = null; // reset fielt to easier allow to add a new call
 	};
 
 	let restore_active_settings = () => {
@@ -252,7 +252,7 @@
 		} else if (selected_stack_size) {
 			threads.push({
 				thread_entry_name: selected_thread_entry.name,
-				size: selected_stack_size.name
+				size: selected_stack_size
 			});
 			generate_and_store_new_setting();
 		} else {
@@ -352,13 +352,6 @@
 					on:click={() => download_puncover_158_indirect_calls()}
 				>
 					Download settings for puncover #158
-				</Button>
-				<Button
-					class="mt-3"
-					color="warning"
-					on:click={() => download_template_puncover_158_indirect_calls()}
-				>
-					Download dynamic call template for puncover #158
 				</Button>
 			</ButtonGroup>
 		</Col>
