@@ -49,6 +49,10 @@ jobs:
         working-directory: selfperf
         run: go test ./...
 
+      - name: Build WASM module
+        working-directory: selfperf
+        run: make wasm
+
       - name: Run Go benchmark
         working-directory: selfperf
         run: go test -test.fullpath=true -benchmem -run=^$ -bench ^BenchmarkReportGen$ github.com/paulwuertz/pexplorer/selfperf/cmd/jsonreport

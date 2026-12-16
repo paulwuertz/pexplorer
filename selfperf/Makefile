@@ -1,7 +1,16 @@
-.PHONY: ../static/sELFperf.wasm test testdataReportOutput jsonvalidate goprepublish gopublish stackcheck
+.PHONY: wasm ../static/sELFperf.wasm test testdataReportOutput jsonvalidate goprepublish gopublish stackcheck
 
-../static/sELFperf.wasm: main.go
-	GOOS=js GOARCH=wasm go build -o ../static/sELFperf.wasm ./wasm/jsonreport.go
+WASM_OUT := ../static/sELFperf.wasm
+WASM_EXEC_OUT := ../static/wasm_exec.js
+GOROOT := $(shell go env GOROOT)
+WASM_EXEC_SRC := $(if $(wildcard $(GOROOT)/lib/wasm/wasm_exec.js),$(GOROOT)/lib/wasm/wasm_exec.js,$(GOROOT)/misc/wasm/wasm_exec.js)
+VERSION ?= v0.1.0
+
+wasm: $(WASM_OUT)
+
+$(WASM_OUT):
+	GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o $(WASM_OUT) ./wasm
+	cp "$(WASM_EXEC_SRC)" "$(WASM_EXEC_OUT)"
 
 test:
 	go test -bench=. ./cmd/jsonreport/
@@ -26,13 +35,17 @@ jsonvalidate:
 
 goprepublish:
 	go mod tidy
+	go vet ./...
 	go test ./...
+	GOOS=js GOARCH=wasm go build ./wasm
 
 gopublish:
-	# before
-	# git tag v0.1.0
-	# git push origin v0.1.0
-	GOPROXY=proxy.golang.org go list -m github.com/paulwuertz/pexplorer/selfperf@v0.1.0
+	# Because selfperf/go.mod is in a subdirectory, Go requires the "selfperf/" tag prefix:
+	#   git tag selfperf/$(VERSION)
+	#   git push origin selfperf/$(VERSION)
+	# Then trigger pkg.go.dev / proxy.golang.org indexing with:
+	#   make gopublish VERSION=$(VERSION)
+	GOPROXY=proxy.golang.org go list -m github.com/paulwuertz/pexplorer/selfperf@$(VERSION)
 
 stackcheck:
 	go run ./cmd/stackcheck/stackcheck.go -i ../testdata/elf_testdata/cannectivity_lpcxpresso55s16_1.4.elf

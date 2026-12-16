@@ -1,0 +1,1 @@
+../testdata/ref_puncover_gcc/ref_puncover_gcc_zephyr_cannectivity_13_gcc_lpc55s16.json filter=lfs diff=lfs merge=lfs -text

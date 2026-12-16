@@ -27,16 +27,18 @@ func wasm_get_elf_report() js.Func {
 		elf_bin_js := args[0]
 		elf_size := elf_bin_js.Length()
 		elf_binary := make([]byte, elf_size)
-
-		fw_hash := sha256.Sum256([]byte(elf_binary))
+		bytes_copied := js.CopyBytesToGo(elf_binary, elf_bin_js)
+		fw_hash := sha256.Sum256(elf_binary)
 		fw_hash_str := fmt.Sprintf("%x", fw_hash)
 		fmt.Printf("args # %d\n", len(args))
 		fmt.Printf("input %d\n", elf_size)
-		bytes_copied := js.CopyBytesToGo(elf_binary, elf_bin_js)
 		fmt.Printf("n %d bytes\n", bytes_copied)
 
 		r := bytes.NewReader(elf_binary)
-		elfFile, _ := elf.NewFile(r)
+		elfFile, err := elf.NewFile(r)
+		if err != nil {
+			return fmt.Sprintf("Failed to parse ELF file: %v", err)
+		}
 
 		elfReport = symbolextraction.GetFWReport(elfFile, fw_hash_str)
 		elfReport.SingleFirmware = true
@@ -77,6 +79,7 @@ func wasm_get_fn_calls_from_disasm() js.Func {
 			f, ok := elfReport.Addr2FnMap[addr]
 			if !ok {
 				fmt.Println("cannot lookup fn with disasm again from addr: ", addr)
+				continue
 			}
 			f.DisAsm = disasm
 		}
@@ -103,7 +106,10 @@ func wasm_get_fn_calltree() js.Func {
 		fn_addr_js := args[0]
 		fn_addr := fn_addr_js.Int()
 
-		fn := elfReport.Addr2FnMap[uint64(fn_addr)]
+		fn, ok := elfReport.Addr2FnMap[uint64(fn_addr)]
+		if !ok || fn == nil {
+			return "{}"
+		}
 		thread_stack_size := 0xFFFF_FFFF // TODO get from config if exists
 		tree, _ /* nr_overflowing_branches*/ := fn.GetCallTreeJson(&elfReport, uint64(thread_stack_size), 0)
 
