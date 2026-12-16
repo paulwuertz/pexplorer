@@ -70,3 +70,8 @@ if (typeof window !== 'undefined' && !window.matchMedia) {
 		dispatchEvent: vi.fn()
 	}));
 }
+
+// Uint8Array.fromBase64 is native in Node 25+, polyfill for Node 20/22 LTS in CI
+if (typeof Uint8Array.fromBase64 !== 'function') {
+	Uint8Array.fromBase64 = (base64) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+}
